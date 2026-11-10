@@ -23,21 +23,40 @@ class PollExternalApiLoop extends Command
      *
      * @var string
      */
-    protected $description = 'Poll external API every second';
+    protected $description = 'Poll external trading API continuously';
 
     /**
      * Execute the console command.
      */
     public function handle(TradingApiService $service)
     {
+        $this->info('External API polling started');
+
         while (true) {
-            $data = $service->fetch();
-            \Log::info('API DATA:', ['data' => $data]);
-            if ($data) {
-                Cache::put('external_latest', $data, 2);
-                broadcast(new PriceUpdated($data));
+            try {
+                $data = $service->fetch();
+
+                if ($data) {
+                    Cache::put('external_latest', $data, 10);
+
+                    broadcast(new PriceUpdated($data));
+                }
+
+            } catch (Throwable $e) {
+                Log::error('External API polling failed', [
+                    'message' => $e->getMessage(),
+                ]);
+
+                // Wait longer after an error
+                sleep(5);
+
+                continue;
             }
-            sleep(1);
+
+            // Poll every 3 seconds after each request
+            sleep(3);
         }
+
+        return self::SUCCESS;
     }
 }
